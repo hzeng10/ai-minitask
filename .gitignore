@@ -1,0 +1,42 @@
+# Reports + transient evaluation output
+report*.json
+.report-*/
+.evaluator-output/
+
+# Per-language build artifacts
+runners/java/build/
+runners/java/runner.jar
+runners/cpp/runner
+runners/cpp/runner.exe
+runners/cpp/*.obj
+runners/cpp/*.o
+runners/go/runner
+runners/go/runner.exe
+runners/rust/target/
+
+# Reference-solution / sample-solution transient run logs
+tasks/*/reference-solutions/*/.log/
+tasks/*/sample-solution/.log/
+tasks/*/inputs/*/.log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Large DXF test fixtures — opt in per case
+# (Uncomment if you do NOT want to commit the test DXFs)
+# tasks/*/inputs/*/input.dxf
+
+# dxf2png sidecar caches (must never leak into this repo)
+*.dxf2png-cache-v2
+*.cache

@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "name": "Smoke Test",
+    "description": "synth",
+    "schemaVersion": "1.0.0"
+  },
+  "drawing": [
+    {
+      "sheets": [
+        {
+          "id": "SHEET_001",
+          "subsheets": [
+            {
+              "id": "smoke-001",
+              "name": "Region A",
+              "type": "test",
+              "scale": "1:100",
+              "subDiscipline": "test",
+              "floorRef": "1F",
+              "basePoint": {
+                "x": 150,
+                "y": 150
+              },
+              "subSheetRange": {
+                "x1": 90,
+                "y1": 90,
+                "x2": 210,
+                "y2": 220
+              },
+              "sort_no": 0,
+              "dxf_file_type": "other"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

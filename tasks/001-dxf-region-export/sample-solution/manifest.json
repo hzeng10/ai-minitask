@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "entrypoint": "main.py",
+  "unfamiliarLanguage": false,
+  "primaryLanguages": ["Python"],
+  "description": "Sample solution skeleton — replace main.py with your real implementation. Switch language/entrypoint to use Java/Go/C++/any binary instead. Flip `unfamiliarLanguage` to true if you're using a language you don't normally write (e.g. let an AI write the solution in Rust if you only know Python) — passing earns +20 bonus points."
+}

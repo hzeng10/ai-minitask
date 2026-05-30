@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Validation rules for task 001-dxf-region-export. Runner reads this to drive case-level checks instead of hardcoding PNG/DXF logic. See docs/validator-spec.md for the schema.",
+
+  "inputs": {
+    "files": [
+      { "name": "input.dxf",    "flag": "--dxf" },
+      { "name": "drawing.json", "flag": "--drawing" }
+    ],
+    "outputDirFlag": "--output-dir"
+  },
+
+  "outputFiles": {
+    "extension": ".png",
+    "magicHex": "89504E470D0A1A0A",
+    "magicOffset": 0,
+    "dimensionParser": "png-ihdr",
+    "fixedDimensions": [2048, 2048],
+    "errorOnFormat": "PNG_FILE_UNREADABLE",
+    "errorOnDimensions": "PNG_DIMENSION_MISMATCH"
+  },
+
+  "outputCount": {
+    "fromExpected": "expectedPngCount",
+    "fallbackFromInputFile": {
+      "file": "drawing.json",
+      "countPath": ["drawing", "*", "sheets", "*", "subsheets", "*", "subSheetRange"],
+      "endpointType": "object"
+    },
+    "errorOnMismatch": "PNG_COUNT_MISMATCH"
+  },
+
+  "outputManifest": {
+    "filename": "output.json",
+    "errorOnMissing": "OUTPUT_JSON_MISSING",
+    "errorOnParseError": "OUTPUT_JSON_PARSE_ERROR",
+    "errorOnSchemaViolation": "OUTPUT_JSON_SCHEMA_VIOLATION",
+    "errorOnCounters": "MANIFEST_COUNTERS_MISMATCH",
+
+    "requiredFields": [
+      { "path": "metadata",                "type": "object" },
+      { "path": "metadata.totalSheets",    "type": "integer" },
+      { "path": "metadata.succeeded",      "type": "integer" },
+      { "path": "metadata.failed",         "type": "integer" },
+      { "path": "metadata.elapsedSeconds", "type": "number|null", "optional": true },
+      { "path": "sheets",                  "type": "array" },
+      { "path": "sheets[].id",             "type": "string" },
+      { "path": "sheets[].pngPath",        "type": "string|null" },
+      { "path": "sheets[].width",          "type": "integer" },
+      { "path": "sheets[].height",         "type": "integer" },
+      { "path": "sheets[].bbox.x1",        "type": "number" },
+      { "path": "sheets[].bbox.y1",        "type": "number" },
+      { "path": "sheets[].bbox.x2",        "type": "number" },
+      { "path": "sheets[].bbox.y2",        "type": "number" }
+    ],
+
+    "countersMatch": [
+      { "path": "metadata.succeeded", "equals": "{expectedCount}" },
+      { "path": "metadata.failed",    "equals": 0 }
+    ]
+  }
+}

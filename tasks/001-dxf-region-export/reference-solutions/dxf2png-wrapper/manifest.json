@@ -1,0 +1,9 @@
+{
+  "language": "shell",
+  "entrypoint": "run.sh",
+  "entrypointWin": "run.cmd",
+  "env": {
+    "DXF2PNG_RENDERER": "resvg"
+  },
+  "description": "INTERNAL — wraps the dxf2png CLI installed in the sibling dxf2png project. Used by runner-equivalence regression tests, NOT public to candidates."
+}

@@ -1,0 +1,14 @@
+{
+  "caseName": "case1",
+  "dxfSizeMB": 16,
+  "expectedPngCount": null,
+  "hardTimeoutSec": 250,
+  "gradeThresholds": {
+    "S": 30,
+    "A": 50,
+    "B": 80,
+    "C": 120,
+    "D": 150
+  },
+  "notes": "16 MB DXF, typically ~8 subSheetRange regions. expectedPngCount=null means runner auto-derives from drawing.json (per validator.json fallbackFromInputFile). Output dimensions (2048x2048) come from validator.json fixedDimensions. Reference: dxf2png Gen-3 cold ~30s / warm ~15s on Windows 11 / 16 cores."
+}
