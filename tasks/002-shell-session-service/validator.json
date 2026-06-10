@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "002 · 交互式 Shell 会话服务。考生实现一个常驻服务，按 JSON 协议运行交互式 shell 会话；题目自带评分客户端(driver)回放 sessions.json、把每个会话录成 asciinema v2 .cast、汇总 output.json。本 validator 校验 .cast 产物 + output.json 计数器。",
+  "inputs": {
+    "files": [
+      { "name": "sessions.json", "flag": "--sessions" }
+    ],
+    "outputDirFlag": "--output-dir"
+  },
+  "outputFiles": {
+    "extension": ".cast",
+    "magicHex": "7B2276657273696F6E223A2032",
+    "magicOffset": 0,
+    "dimensionParser": "fixed",
+    "errorOnFormat": "PNG_FILE_UNREADABLE"
+  },
+  "outputCount": {
+    "fromExpected": "expectedSessionCount",
+    "fallbackFromInputFile": {
+      "file": "sessions.json",
+      "countPath": ["sessions", "*"],
+      "endpointType": "object"
+    },
+    "errorOnMismatch": "PNG_COUNT_MISMATCH"
+  },
+  "outputManifest": {
+    "filename": "output.json",
+    "errorOnMissing": "OUTPUT_JSON_MISSING",
+    "errorOnParseError": "OUTPUT_JSON_PARSE_ERROR",
+    "errorOnSchemaViolation": "OUTPUT_JSON_SCHEMA_VIOLATION",
+    "errorOnCounters": "MANIFEST_COUNTERS_MISMATCH",
+    "requiredFields": [
+      { "path": "metadata", "type": "object" },
+      { "path": "metadata.totalSessions", "type": "integer" },
+      { "path": "metadata.succeeded", "type": "integer" },
+      { "path": "metadata.failed", "type": "integer" },
+      { "path": "metadata.elapsedSeconds", "type": "number|null", "optional": true },
+      { "path": "sessions", "type": "array" },
+      { "path": "sessions[].id", "type": "string" },
+      { "path": "sessions[].castPath", "type": "string|null" },
+      { "path": "sessions[].cols", "type": "integer" },
+      { "path": "sessions[].rows", "type": "integer" },
+      { "path": "sessions[].exitCode", "type": "integer|null" },
+      { "path": "sessions[].ok", "type": "boolean" }
+    ],
+    "countersMatch": [
+      { "path": "metadata.succeeded", "equals": "{expectedCount}" },
+      { "path": "metadata.failed", "equals": 0 }
+    ]
+  }
+}

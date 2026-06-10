@@ -137,6 +137,13 @@ class ValidatorEngine:
             args.append(str((case_dir / f["name"]).resolve()))
         return args
 
+    def input_file_names(self) -> list[str]:
+        """Declared input fixture file names (per validator.json inputs.files)."""
+        return [f["name"] for f in self.config["inputs"]["files"]]
+
+    def input_file_paths(self, case_dir: Path) -> list[str]:
+        return [str((case_dir / n).resolve()) for n in self.input_file_names()]
+
     def output_dir_flag(self) -> str:
         return self.config["inputs"].get("outputDirFlag", "--output-dir")
 
@@ -574,8 +581,7 @@ ERROR_CATEGORIES = {
 class CaseResult:
     case_name: str
     case_dir: str
-    input_dxf: str
-    input_drawing: str
+    input_files: list[str]
     expected: dict[str, Any]
     subprocess: dict[str, Any]
     output_layout: dict[str, Any] = field(default_factory=dict)
@@ -589,8 +595,7 @@ class CaseResult:
         return {
             "caseName": self.case_name,
             "caseDir": self.case_dir,
-            "inputDxf": self.input_dxf,
-            "inputDrawing": self.input_drawing,
+            "inputFiles": self.input_files,
             "expected": self.expected,
             "subprocess": self.subprocess,
             "outputLayout": self.output_layout,
@@ -606,15 +611,12 @@ def evaluate_case(solution_dir: Path, manifest: dict[str, Any], case_dir: Path,
                   work_root: Path, engine: ValidatorEngine,
                   verbose: bool = False) -> CaseResult:
     case_name = case_dir.name
-    input_dxf = case_dir / "input.dxf"
-    input_drawing = case_dir / "drawing.json"
     expected_path = case_dir / "expected.json"
 
     base_result_kwargs = dict(
         case_name=case_name,
         case_dir=str(case_dir.resolve()),
-        input_dxf=str(input_dxf.resolve()),
-        input_drawing=str(input_drawing.resolve()),
+        input_files=engine.input_file_paths(case_dir),
         expected={},
         subprocess={"cmd": [], "cwd": str(solution_dir.resolve()),
                     "exitCode": -1, "timedOut": False,
@@ -622,12 +624,15 @@ def evaluate_case(solution_dir: Path, manifest: dict[str, Any], case_dir: Path,
                     "elapsedSeconds": 0.0},
     )
 
-    if not input_dxf.exists() or not input_drawing.exists() or not expected_path.exists():
+    # Required fixtures are validator-driven: every declared input file + expected.json.
+    required_names = engine.input_file_names() + ["expected.json"]
+    missing = [n for n in required_names if not (case_dir / n).exists()]
+    if missing:
         return CaseResult(
             **base_result_kwargs,
             error={
                 "category": "RUNNER_INTERNAL_ERROR",
-                "message": f"missing fixture: input.dxf/drawing.json/expected.json under {case_dir}",
+                "message": f"missing fixture(s) under {case_dir}: {', '.join(missing)}",
                 "context": {"caseDir": str(case_dir)},
             },
         )

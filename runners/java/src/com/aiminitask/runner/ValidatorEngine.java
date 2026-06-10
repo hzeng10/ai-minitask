@@ -69,6 +69,31 @@ public final class ValidatorEngine {
         return out;
     }
 
+    /** Declared input fixture file names (per validator.json inputs.files), in order. */
+    public List<String> inputFileNames() {
+        List<String> out = new ArrayList<>();
+        Map<String, Object> inputs = Json.asObject(config.get("inputs"));
+        List<Object> files = inputs == null ? List.of() : Json.asArray(inputs.get("files"));
+        if (files == null) files = List.of();
+        for (Object f : files) {
+            Map<String, Object> fm = Json.asObject(f);
+            if (fm == null) continue;
+            String name = Json.asString(fm.get("name"));
+            if (name == null) continue;
+            out.add(name);
+        }
+        return out;
+    }
+
+    /** Absolute input fixture file paths for a case, in declared order. */
+    public List<String> inputFilePaths(Path caseDir) {
+        List<String> out = new ArrayList<>();
+        for (String name : inputFileNames()) {
+            out.add(caseDir.resolve(name).toAbsolutePath().toString());
+        }
+        return out;
+    }
+
     public String outputDirFlag() {
         Map<String, Object> inputs = Json.asObject(config.get("inputs"));
         if (inputs == null) return "--output-dir";

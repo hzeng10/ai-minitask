@@ -33,10 +33,14 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
+# Generated large fixtures (deterministically rebuilt via make-payload.*)
+tasks/*/inputs/*/payload.txt
+
 # Large DXF test fixtures — opt in per case
 # (Uncomment if you do NOT want to commit the test DXFs)
 # tasks/*/inputs/*/input.dxf
 
 # dxf2png sidecar caches (must never leak into this repo)
+*.dxf2png-cache-v*
 *.dxf2png-cache-v2
 *.cache

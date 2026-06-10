@@ -166,7 +166,7 @@ public final class Main {
     // ---------- Case evaluation ----------
 
     private record CaseEval(
-        String caseName, Path caseDir, Object expected,
+        String caseName, Path caseDir, List<String> inputFiles, Object expected,
         Subprocess.Result sub, Map<String, Object> outputLayout,
         Map<String, Object> checks, boolean pass, String grade,
         double elapsedSeconds, Map<String, Object> error
@@ -176,27 +176,33 @@ public final class Main {
                                           Path caseDir, Path workRoot,
                                           ValidatorEngine engine) {
         String caseName = caseDir.getFileName().toString();
-        Path inputDxf = caseDir.resolve("input.dxf");
-        Path inputDrawing = caseDir.resolve("drawing.json");
         Path expectedPath = caseDir.resolve("expected.json");
+        List<String> inputFiles = engine.inputFilePaths(caseDir);
 
         Subprocess.Result emptySub = new Subprocess.Result(
             List.of(), solutionDir.toString(), -1, false, "", "", 0.0, false, "");
 
-        for (Path p : new Path[]{inputDxf, inputDrawing, expectedPath}) {
-            if (!Files.exists(p)) {
-                return new CaseEval(caseName, caseDir, null, emptySub,
-                    null, null, false, "FAIL", 0.0,
-                    err("RUNNER_INTERNAL_ERROR", "missing fixture: " + p,
-                        ordered("caseDir", caseDir.toString())));
-            }
+        // Required fixtures are validator-driven: every declared input file + expected.json.
+        List<String> requiredNames = new ArrayList<>(engine.inputFileNames());
+        requiredNames.add("expected.json");
+        List<String> missingFixtures = new ArrayList<>();
+        for (String n : requiredNames) {
+            if (!Files.exists(caseDir.resolve(n))) missingFixtures.add(n);
+        }
+        if (!missingFixtures.isEmpty()) {
+            return new CaseEval(caseName, caseDir, inputFiles, null, emptySub,
+                null, null, false, "FAIL", 0.0,
+                err("RUNNER_INTERNAL_ERROR",
+                    "missing fixture(s) under " + caseDir + ": "
+                        + String.join(", ", missingFixtures),
+                    ordered("caseDir", caseDir.toString())));
         }
 
         Object expected;
         try {
             expected = Json.parse(Files.readString(expectedPath, StandardCharsets.UTF_8));
         } catch (Exception e) {
-            return new CaseEval(caseName, caseDir, null, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, null, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR", "parse expected.json: " + e.getMessage(), null));
         }
@@ -204,7 +210,7 @@ public final class Main {
 
         Map<String, Object> tm = Json.asObject(exp.get("gradeThresholds"));
         if (tm == null) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR",
                     "expected.json missing 'gradeThresholds' object",
@@ -218,7 +224,7 @@ public final class Main {
             else thresholds.put(k, n.doubleValue());
         }
         if (!missing.isEmpty()) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR",
                     "expected.json gradeThresholds missing keys: " + missing,
@@ -230,7 +236,7 @@ public final class Main {
 
         ValidatorEngine.CountResult cr = engine.deriveExpectedCount(exp, caseDir);
         if (cr.error() != null) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR",
                     "could not derive expected output count: " + cr.error(),
@@ -243,7 +249,7 @@ public final class Main {
         String entrypoint = Json.asString(manifest.get(entryKey));
         if (entrypoint == null) entrypoint = Json.asString(manifest.get("entrypoint"));
         if (entrypoint == null) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR", "manifest.entrypoint required", null));
         }
@@ -253,7 +259,7 @@ public final class Main {
         try {
             cmd = new ArrayList<>(LangDispatch.buildCmd(language, solutionDir, entrypoint));
         } catch (Exception ex) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR", ex.getMessage(), null));
         }
@@ -263,7 +269,7 @@ public final class Main {
             caseOut = workRoot.resolve(java.util.UUID.randomUUID().toString().replace("-", ""));
             Files.createDirectories(caseOut);
         } catch (IOException ex) {
-            return new CaseEval(caseName, caseDir, expected, emptySub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, emptySub, null, null,
                 false, "FAIL", 0.0,
                 err("RUNNER_INTERNAL_ERROR", "mkdir caseOut: " + ex, null));
         }
@@ -284,21 +290,21 @@ public final class Main {
         double elapsed = sub.elapsedSeconds();
 
         if (sub.spawnFailed()) {
-            return new CaseEval(caseName, caseDir, expected, sub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, null, null,
                 false, "FAIL", elapsed,
                 err("SUBPROCESS_SPAWN_FAILED",
                     "failed to spawn subprocess: " + sub.spawnError(),
                     ordered("spawnError", sub.spawnError(), "cmd", sub.cmd())));
         }
         if (sub.timedOut()) {
-            return new CaseEval(caseName, caseDir, expected, sub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, null, null,
                 false, "FAIL", elapsed,
                 err("SUBPROCESS_TIMEOUT",
                     String.format("exceeded %.0fs hard timeout", hardTimeout),
                     ordered("hardTimeoutSec", hardTimeout)));
         }
         if (sub.exitCode() != 0) {
-            return new CaseEval(caseName, caseDir, expected, sub, null, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, null, null,
                 false, "FAIL", elapsed,
                 err("SUBPROCESS_NONZERO_EXIT", "exit code " + sub.exitCode(),
                     ordered("exitCode", sub.exitCode())));
@@ -314,14 +320,14 @@ public final class Main {
         outputLayout.put("timestampSubdir",
             subdirs.size() == 1 ? subdirs.get(0).getFileName().toString() : null);
         if (subdirs.isEmpty()) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err("OUTPUT_DIR_MISSING",
                     "no subdir was created under --output-dir; expected exactly 1",
                     ordered("subdirCount", 0)));
         }
         if (subdirs.size() != 1) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err("OUTPUT_DIR_TOO_MANY_SUBDIRS",
                     "expected exactly 1 subdir under --output-dir, found " + subdirs.size(),
@@ -331,7 +337,7 @@ public final class Main {
 
         Path outJsonPath = tsDir.resolve(engine.manifestFilename());
         if (!Files.exists(outJsonPath)) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err(engine.errorCode("missing"),
                     engine.manifestFilename() + " not found in timestamp subdir",
@@ -341,7 +347,7 @@ public final class Main {
         try {
             outManifest = Json.parse(Files.readString(outJsonPath, StandardCharsets.UTF_8));
         } catch (Exception ex) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err(engine.errorCode("parseError"),
                     "malformed JSON: " + ex.getMessage(),
@@ -350,7 +356,7 @@ public final class Main {
         List<String> schemaErrs = engine.validateManifestSchema(outManifest);
         if (!schemaErrs.isEmpty()) {
             List<String> head = schemaErrs.size() > 10 ? schemaErrs.subList(0, 10) : schemaErrs;
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err(engine.errorCode("schema"),
                     schemaErrs.size() + " field violation(s)",
@@ -361,14 +367,14 @@ public final class Main {
         try {
             pngFiles = engine.listOutputFiles(tsDir);
         } catch (IOException ex) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err("RUNNER_INTERNAL_ERROR",
                     "could not list output dir: " + ex.getMessage(),
                     ordered("error", ex.getMessage())));
         }
         if (pngFiles.size() != expectedCount) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err(engine.errorCode("count"),
                     "output file count " + pngFiles.size() + " != expected " + expectedCount,
@@ -384,7 +390,7 @@ public final class Main {
             int h = ((Number) res[1]).intValue();
             String fileErr = (String) res[2];
             if (fileErr != null) {
-                return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+                return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                     false, "FAIL", elapsed,
                     err(engine.errorCode("format"), name + ": " + fileErr,
                         ordered("file", name, "error", fileErr)));
@@ -397,7 +403,7 @@ public final class Main {
             d.put("ok", ok);
             pngDetails.add(d);
             if (!ok) {
-                return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+                return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                     false, "FAIL", elapsed,
                     err(engine.errorCode("dimensions"),
                         name + " is " + w + "x" + h + ", expected " + expectedW + "x" + expectedH,
@@ -411,7 +417,7 @@ public final class Main {
         long mdSucceeded = (long) cntRes[2];
         long mdFailed = (long) cntRes[3];
         if (!countersOk) {
-            return new CaseEval(caseName, caseDir, expected, sub, outputLayout, null,
+            return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, null,
                 false, "FAIL", elapsed,
                 err(engine.errorCode("counters"),
                     countersMsg != null ? countersMsg : "manifest counters mismatch",
@@ -435,7 +441,7 @@ public final class Main {
         checks.put("manifestFailed",    ordered("ok", true,
             "actual", mdFailed, "expected", 0));
 
-        return new CaseEval(caseName, caseDir, expected, sub, outputLayout, checks,
+        return new CaseEval(caseName, caseDir, inputFiles, expected, sub, outputLayout, checks,
             true, grade, elapsed, null);
     }
 
@@ -514,12 +520,12 @@ public final class Main {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("caseName", c.caseName);
         m.put("caseDir", c.caseDir.toString());
-        m.put("inputDxf", c.caseDir.resolve("input.dxf").toString());
-        m.put("inputDrawing", c.caseDir.resolve("drawing.json").toString());
-        m.put("expected", c.expected);
+        m.put("inputFiles", c.inputFiles);
+        m.put("expected", c.expected != null ? c.expected : new LinkedHashMap<String, Object>());
         m.put("subprocess", subMap);
-        m.put("outputLayout", c.outputLayout);
-        m.put("checks", c.checks);
+        m.put("outputLayout",
+            c.outputLayout != null ? c.outputLayout : new LinkedHashMap<String, Object>());
+        m.put("checks", c.checks != null ? c.checks : new LinkedHashMap<String, Object>());
         m.put("pass", c.pass);
         m.put("grade", c.grade);
         m.put("elapsedSeconds", Subprocess.round1(c.elapsedSeconds));

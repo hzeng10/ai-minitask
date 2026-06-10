@@ -369,6 +369,24 @@ impl ValidatorEngine {
         out
     }
 
+    fn input_file_names(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(files) = self.config.get("inputs").and_then(|i| i.get("files"))
+            .and_then(Json::as_array) {
+            for f in files {
+                let name = f.get("name").and_then(Json::as_string).unwrap_or("");
+                out.push(name.to_string());
+            }
+        }
+        out
+    }
+
+    fn input_file_paths(&self, case_dir: &Path) -> Vec<String> {
+        self.input_file_names().iter()
+            .map(|n| case_dir.join(n).to_string_lossy().to_string())
+            .collect()
+    }
+
     fn output_dir_flag(&self) -> String {
         self.config.get("inputs").and_then(|i| i.get("outputDirFlag"))
             .and_then(Json::as_string).unwrap_or("--output-dir").to_string()
@@ -942,6 +960,7 @@ fn run_subprocess(
 struct CaseEval {
     case_name: String,
     case_dir: PathBuf,
+    input_files: Vec<String>,
     expected: Json,
     sub: SubResult,
     output_layout: Json,
@@ -956,9 +975,8 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
                  work_root: &Path, engine: &ValidatorEngine) -> CaseEval {
     let case_name = case_dir.file_name().map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "unknown".to_string());
-    let input_dxf = case_dir.join("input.dxf");
-    let input_drawing = case_dir.join("drawing.json");
     let expected_path = case_dir.join("expected.json");
+    let input_files = engine.input_file_paths(case_dir);
 
     let empty_sub = || SubResult {
         cmd: vec![], cwd: solution_dir.to_string_lossy().to_string(),
@@ -968,10 +986,18 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         spawn_failed: false, spawn_error: String::new(),
     };
 
-    if !input_dxf.exists() || !input_drawing.exists() || !expected_path.exists() {
+    // Required fixtures are validator-driven: every declared input file + expected.json.
+    let mut required_names = engine.input_file_names();
+    required_names.push("expected.json".to_string());
+    let missing: Vec<String> = required_names.iter()
+        .filter(|n| !case_dir.join(n).exists())
+        .cloned()
+        .collect();
+    if !missing.is_empty() {
         return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: Json::Null,
             sub: empty_sub(),
             output_layout: Json::Null,
@@ -980,7 +1006,8 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
             elapsed_seconds: 0.0,
             error: Some(jobj([
                 ("category", jstr("RUNNER_INTERNAL_ERROR")),
-                ("message", jstr(&format!("missing fixture under {:?}", case_dir))),
+                ("message", jstr(&format!("missing fixture(s) under {}: {}",
+                                          case_dir.to_string_lossy(), missing.join(", ")))),
                 ("context", jobj([("caseDir", jstr(&case_dir.to_string_lossy()))])),
             ])),
         };
@@ -991,6 +1018,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         Err(e) => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: Json::Null, sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(),
@@ -1007,6 +1035,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         Err(e) => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: Json::Null, sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(),
@@ -1024,6 +1053,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         None => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(), elapsed_seconds: 0.0,
@@ -1049,6 +1079,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(), elapsed_seconds: 0.0,
@@ -1070,6 +1101,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         Err(e) => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(), elapsed_seconds: 0.0,
@@ -1093,6 +1125,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         None => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(),
@@ -1110,6 +1143,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         Err(e) => return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(),
@@ -1127,6 +1161,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         return CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(), sub: empty_sub(),
             output_layout: Json::Null, checks: Json::Null,
             pass_: false, grade: "FAIL".into(),
@@ -1167,6 +1202,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
         CaseEval {
             case_name: case_name.clone(),
             case_dir: case_dir.to_path_buf(),
+            input_files: input_files.clone(),
             expected: expected.clone(),
             sub,
             output_layout,
@@ -1334,6 +1370,7 @@ fn evaluate_case(solution_dir: &Path, manifest: &Json, case_dir: &Path,
     CaseEval {
         case_name: case_name.clone(),
         case_dir: case_dir.to_path_buf(),
+        input_files,
         expected,
         sub,
         output_layout, checks,
@@ -1359,6 +1396,10 @@ fn uuid_hex() -> String {
 
 fn round1(n: f64) -> f64 { (n * 10.0).round() / 10.0 }
 
+fn obj_or_empty(v: &Json) -> Json {
+    if matches!(v, Json::Null) { Json::Object(Vec::new()) } else { v.clone() }
+}
+
 fn case_to_json(c: &CaseEval) -> Json {
     let sub = &c.sub;
     let sub_json = jobj([
@@ -1373,12 +1414,11 @@ fn case_to_json(c: &CaseEval) -> Json {
     jobj([
         ("caseName", jstr(&c.case_name)),
         ("caseDir", jstr(&c.case_dir.to_string_lossy())),
-        ("inputDxf", jstr(&c.case_dir.join("input.dxf").to_string_lossy())),
-        ("inputDrawing", jstr(&c.case_dir.join("drawing.json").to_string_lossy())),
-        ("expected", c.expected.clone()),
+        ("inputFiles", jarr(c.input_files.iter().map(|s| jstr(s)))),
+        ("expected", obj_or_empty(&c.expected)),
         ("subprocess", sub_json),
-        ("outputLayout", c.output_layout.clone()),
-        ("checks", c.checks.clone()),
+        ("outputLayout", obj_or_empty(&c.output_layout)),
+        ("checks", obj_or_empty(&c.checks)),
         ("pass", jbool(c.pass_)),
         ("grade", jstr(&c.grade)),
         ("elapsedSeconds", jnum_f(round1(c.elapsed_seconds))),

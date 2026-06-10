@@ -281,7 +281,7 @@ function read_png_dimensions(path) -> (uint32, uint32):
     {
       "caseName": "case1",
       "caseDir": "...",
-      "inputDxf": "...", "inputDrawing": "...",
+      "inputFiles": ["...", "..."],     // validator.json inputs.files 解析出的输入文件绝对路径
       "expected": { ... },               // 原样 echo expected.json
       "subprocess": {
         "cmd": ["python3", "...", "--dxf", "...", ...],

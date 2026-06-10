@@ -157,6 +157,7 @@ func randHex(n int) string {
 type caseEval struct {
 	caseName       string
 	caseDir        string
+	inputFiles     []string // absolute input fixture paths (validator inputs.files-driven)
 	expected       map[string]any // parsed expected.json (for value extraction)
 	expectedRaw    json.RawMessage // raw bytes of expected.json (for byte-faithful echo)
 	sub            subResult
@@ -168,11 +169,11 @@ type caseEval struct {
 	errorJSON      any // OM or nil
 }
 
-func failResult(caseName, caseDir string, expected map[string]any, expectedRaw json.RawMessage,
+func failResult(caseName, caseDir string, inputFiles []string, expected map[string]any, expectedRaw json.RawMessage,
 	sub subResult, outputLayout any,
 	category, message string, context any, elapsed float64) caseEval {
 	return caseEval{
-		caseName: caseName, caseDir: caseDir,
+		caseName: caseName, caseDir: caseDir, inputFiles: inputFiles,
 		expected: expected, expectedRaw: expectedRaw,
 		sub: sub, outputLayout: outputLayout, checks: nil,
 		pass: false, grade: "FAIL", elapsedSeconds: elapsed,
@@ -188,24 +189,29 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	caseDir, workRoot string, engine *ValidatorEngine) caseEval {
 
 	caseName := filepath.Base(caseDir)
-	inputDxf := filepath.Join(caseDir, "input.dxf")
-	inputDrawing := filepath.Join(caseDir, "drawing.json")
+	inputFiles := engine.InputFilePaths(caseDir)
 	expectedPath := filepath.Join(caseDir, "expected.json")
 
 	emptySub := subResult{cmd: []string{}, cwd: solutionDir, exitCode: -1}
 
-	for _, p := range []string{inputDxf, inputDrawing, expectedPath} {
-		if _, err := os.Stat(p); err != nil {
-			return failResult(caseName, caseDir, nil, nil, emptySub, nil,
-				"RUNNER_INTERNAL_ERROR",
-				fmt.Sprintf("missing fixture: %s", p),
-				OM{{"caseDir", caseDir}}, 0)
+	// Required fixtures are validator-driven: every declared input file + expected.json.
+	requiredNames := append(engine.InputFileNames(), "expected.json")
+	var missingFixtures []string
+	for _, n := range requiredNames {
+		if _, err := os.Stat(filepath.Join(caseDir, n)); err != nil {
+			missingFixtures = append(missingFixtures, n)
 		}
+	}
+	if len(missingFixtures) > 0 {
+		return failResult(caseName, caseDir, inputFiles, nil, nil, emptySub, nil,
+			"RUNNER_INTERNAL_ERROR",
+			fmt.Sprintf("missing fixture(s) under %s: %s", caseDir, strings.Join(missingFixtures, ", ")),
+			OM{{"caseDir", caseDir}}, 0)
 	}
 
 	expectedRaw, err := os.ReadFile(expectedPath)
 	if err != nil {
-		return failResult(caseName, caseDir, nil, nil, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, nil, nil, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR", err.Error(), nil, 0)
 	}
 	// Strip BOM at the source so both downstream Unmarshal AND the
@@ -213,13 +219,13 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	expectedRaw = stripBOM(expectedRaw)
 	var expected map[string]any
 	if err := json.Unmarshal(expectedRaw, &expected); err != nil {
-		return failResult(caseName, caseDir, nil, nil, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, nil, nil, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR", "parse expected.json: "+err.Error(), nil, 0)
 	}
 
 	tObj, ok := expected["gradeThresholds"].(map[string]any)
 	if !ok {
-		return failResult(caseName, caseDir, expected, expectedRaw, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR",
 			"expected.json missing 'gradeThresholds' object",
 			OM{{"expectedPath", expectedPath}}, 0)
@@ -236,7 +242,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 		thresholds[k] = n
 	}
 	if len(missing) > 0 {
-		return failResult(caseName, caseDir, expected, expectedRaw, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR",
 			fmt.Sprintf("expected.json gradeThresholds missing keys: %v", missing),
 			OM{{"missing", missing}, {"expectedPath", expectedPath}}, 0)
@@ -249,7 +255,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 
 	expectedCount, countErr := engine.DeriveExpectedCount(expected, caseDir)
 	if countErr != "" {
-		return failResult(caseName, caseDir, expected, expectedRaw, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR",
 			"could not derive expected output count: "+countErr,
 			OM{{"caseDir", caseDir}, {"error", countErr}}, 0)
@@ -266,7 +272,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	} else if v, ok := manifest["entrypoint"].(string); ok {
 		entrypoint = v
 	} else {
-		return failResult(caseName, caseDir, expected, expectedRaw, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR", "manifest.entrypoint required", nil, 0)
 	}
 	language, _ := manifest["language"].(string)
@@ -275,7 +281,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	}
 	cmd, err := buildCmd(language, solutionDir, entrypoint)
 	if err != nil {
-		return failResult(caseName, caseDir, expected, expectedRaw, emptySub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, emptySub, nil,
 			"RUNNER_INTERNAL_ERROR", err.Error(), nil, 0)
 	}
 
@@ -307,19 +313,19 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	elapsed := sub.elapsedSeconds
 
 	if sub.spawnFailed {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, nil,
 			"SUBPROCESS_SPAWN_FAILED",
 			"failed to spawn subprocess: "+sub.spawnError,
 			OM{{"spawnError", sub.spawnError}, {"cmd", sub.cmd}}, elapsed)
 	}
 	if sub.timedOut {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, nil,
 			"SUBPROCESS_TIMEOUT",
 			fmt.Sprintf("exceeded %.0fs hard timeout", hardTimeoutSec),
 			OM{{"hardTimeoutSec", hardTimeoutSec}}, elapsed)
 	}
 	if sub.exitCode != 0 {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, nil,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, nil,
 			"SUBPROCESS_NONZERO_EXIT",
 			fmt.Sprintf("exit code %d", sub.exitCode),
 			OM{{"exitCode", sub.exitCode}}, elapsed)
@@ -343,13 +349,13 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 		{"timestampSubdir", subdirName},
 	}
 	if len(subdirs) == 0 {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			"OUTPUT_DIR_MISSING",
 			"no subdir was created under --output-dir; expected exactly 1",
 			OM{{"subdirCount", 0}}, elapsed)
 	}
 	if len(subdirs) != 1 {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			"OUTPUT_DIR_TOO_MANY_SUBDIRS",
 			fmt.Sprintf("expected exactly 1 subdir under --output-dir, found %d", len(subdirs)),
 			OM{{"subdirCount", len(subdirs)}}, elapsed)
@@ -359,20 +365,20 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	// output.json — name driven by engine
 	outJSONPath := filepath.Join(tsDir, engine.ManifestFilename())
 	if _, err := os.Stat(outJSONPath); err != nil {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("missing"),
 			engine.ManifestFilename()+" not found in timestamp subdir",
 			OM{{"timestampSubdir", filepath.Base(tsDir)}}, elapsed)
 	}
 	outRaw, err := os.ReadFile(outJSONPath)
 	if err != nil {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("parseError"), "read failed: "+err.Error(),
 			OM{{"err", err.Error()}}, elapsed)
 	}
 	var outManifest map[string]any
 	if err := json.Unmarshal(stripBOM(outRaw), &outManifest); err != nil {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("parseError"), "malformed JSON: "+err.Error(),
 			OM{{"parseError", err.Error()}}, elapsed)
 	}
@@ -382,7 +388,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 		if len(head) > 10 {
 			head = head[:10]
 		}
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("schema"),
 			fmt.Sprintf("%d field violation(s)", len(violations)),
 			OM{{"violations", head}}, elapsed)
@@ -391,7 +397,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	// Output file count
 	pngFiles := engine.ListOutputFiles(tsDir)
 	if int64(len(pngFiles)) != expectedCount {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("count"),
 			fmt.Sprintf("output file count %d != expected %d", len(pngFiles), expectedCount),
 			OM{{"actual", len(pngFiles)}, {"expected", expectedCount}}, elapsed)
@@ -404,7 +410,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 		name := filepath.Base(p)
 		w, h, ferr := engine.CheckOutputFile(p)
 		if ferr != "" {
-			return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+			return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 				engine.ErrorCode("format"),
 				fmt.Sprintf("%s: %s", name, ferr),
 				OM{{"file", name}, {"error", ferr}}, elapsed)
@@ -417,7 +423,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 			{"file", name}, {"width", w}, {"height", h}, {"ok", ok},
 		})
 		if !ok {
-			return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+			return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 				engine.ErrorCode("dimensions"),
 				fmt.Sprintf("%s is %dx%d, expected %dx%d", name, w, h, expectedW, expectedH),
 				OM{{"file", name}, {"actual", []uint32{w, h}}}, elapsed)
@@ -427,7 +433,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	// Manifest counters (engine-driven)
 	countersOk, countersMsg, mdSucceeded, mdFailed := engine.ValidateCounters(outManifest, expectedCount)
 	if !countersOk {
-		return failResult(caseName, caseDir, expected, expectedRaw, sub, outputLayout,
+		return failResult(caseName, caseDir, inputFiles, expected, expectedRaw, sub, outputLayout,
 			engine.ErrorCode("counters"), countersMsg,
 			OM{
 				{"succeeded", mdSucceeded},
@@ -460,7 +466,7 @@ func evaluateCase(solutionDir string, manifest map[string]any,
 	}
 
 	return caseEval{
-		caseName: caseName, caseDir: caseDir,
+		caseName: caseName, caseDir: caseDir, inputFiles: inputFiles,
 		expected: expected, expectedRaw: expectedRaw,
 		sub:          sub,
 		outputLayout: outputLayout,
@@ -882,21 +888,28 @@ func buildCases(rs []caseEval) []OM {
 			{"stderrTail", c.sub.stderrTail},
 			{"elapsedSeconds", round1(c.sub.elapsedSeconds)},
 		}
-		var expectedVal any
+		var expectedVal any = OM{} // empty object when expected.json was not read (matches Python {})
 		if c.expectedRaw != nil {
 			expectedVal = json.RawMessage(c.expectedRaw)
 		} else if c.expected != nil {
 			expectedVal = c.expected
 		}
+		outputLayoutVal := c.outputLayout
+		if outputLayoutVal == nil {
+			outputLayoutVal = OM{} // empty object before output validation runs (matches Python {})
+		}
+		checksVal := c.checks
+		if checksVal == nil {
+			checksVal = OM{} // empty object before checks run (matches Python {})
+		}
 		out[i] = OM{
 			{"caseName", c.caseName},
 			{"caseDir", c.caseDir},
-			{"inputDxf", filepath.Join(c.caseDir, "input.dxf")},
-			{"inputDrawing", filepath.Join(c.caseDir, "drawing.json")},
+			{"inputFiles", c.inputFiles},
 			{"expected", expectedVal},
 			{"subprocess", sub},
-			{"outputLayout", c.outputLayout},
-			{"checks", c.checks},
+			{"outputLayout", outputLayoutVal},
+			{"checks", checksVal},
 			{"pass", c.pass},
 			{"grade", c.grade},
 			{"elapsedSeconds", round1(c.elapsedSeconds)},

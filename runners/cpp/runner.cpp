@@ -416,6 +416,28 @@ struct ValidatorEngine {
         return out;
     }
 
+    // Declared input fixture file names (per validator.json inputs.files).
+    std::vector<std::string> input_file_names() const {
+        std::vector<std::string> names;
+        auto& inputs = config->get("inputs");
+        auto& files = inputs->get("files");
+        if (files->is_array()) {
+            for (auto& f : files->arr) {
+                std::string name = f->get("name")->is_string() ? f->get("name")->s : "";
+                names.push_back(name);
+            }
+        }
+        return names;
+    }
+
+    std::vector<std::string> input_file_paths(const fs::path& case_dir) const {
+        std::vector<std::string> paths;
+        for (auto& n : input_file_names()) {
+            paths.push_back((case_dir / n).string());
+        }
+        return paths;
+    }
+
     std::string output_dir_flag() const {
         auto& inputs = config->get("inputs");
         auto& v = inputs->get("outputDirFlag");
@@ -1277,6 +1299,7 @@ static SubResult run_subprocess(const std::vector<std::string>& cmd, const fs::p
 struct CaseEval {
     std::string case_name;
     fs::path case_dir;
+    std::vector<std::string> input_files;
     std::shared_ptr<Json> expected;
     SubResult sub;
     std::shared_ptr<Json> output_layout;
@@ -1322,22 +1345,31 @@ static CaseEval evaluate_case(const fs::path& solution_dir,
     CaseEval c;
     c.case_name = case_dir.filename().string();
     c.case_dir = case_dir;
+    c.input_files = engine.input_file_paths(case_dir);
 
-    auto input_dxf = case_dir / "input.dxf";
-    auto input_drawing = case_dir / "drawing.json";
     auto expected_path = case_dir / "expected.json";
 
     c.sub.cmd = {};
     c.sub.cwd = solution_dir.string();
     c.sub.exit_code = -1;
 
-    for (auto& p : {input_dxf, input_drawing, expected_path}) {
-        if (!fs::exists(p)) {
-            c.error = make_error("RUNNER_INTERNAL_ERROR",
-                "missing fixture: " + p.string(),
-                jobj({{"caseDir", jstr(case_dir.string())}}));
-            return c;
+    // Required fixtures are validator-driven: every declared input file + expected.json.
+    std::vector<std::string> required_names = engine.input_file_names();
+    required_names.push_back("expected.json");
+    std::vector<std::string> missing_fixtures;
+    for (auto& name : required_names) {
+        if (!fs::exists(case_dir / name)) missing_fixtures.push_back(name);
+    }
+    if (!missing_fixtures.empty()) {
+        std::string joined;
+        for (size_t i = 0; i < missing_fixtures.size(); ++i) {
+            if (i) joined += ", ";
+            joined += missing_fixtures[i];
         }
+        c.error = make_error("RUNNER_INTERNAL_ERROR",
+            "missing fixture(s) under " + case_dir.string() + ": " + joined,
+            jobj({{"caseDir", jstr(case_dir.string())}}));
+        return c;
     }
 
     std::ifstream ef(expected_path);
@@ -1609,12 +1641,15 @@ static std::shared_ptr<Json> case_to_json(const CaseEval& c) {
     return jobj({
         {"caseName", jstr(c.case_name)},
         {"caseDir", jstr(c.case_dir.string())},
-        {"inputDxf", jstr((c.case_dir / "input.dxf").string())},
-        {"inputDrawing", jstr((c.case_dir / "drawing.json").string())},
-        {"expected", c.expected ? c.expected : jnull()},
+        {"inputFiles", [&](){
+            auto a = Json::Array_();
+            for (auto& s : c.input_files) a->arr.push_back(jstr(s));
+            return a;
+        }()},
+        {"expected", c.expected ? c.expected : jobj({})},
         {"subprocess", sub_json},
-        {"outputLayout", c.output_layout ? c.output_layout : jnull()},
-        {"checks", c.checks ? c.checks : jnull()},
+        {"outputLayout", c.output_layout ? c.output_layout : jobj({})},
+        {"checks", c.checks ? c.checks : jobj({})},
         {"pass", jbool(c.pass_)},
         {"grade", jstr(c.grade)},
         {"elapsedSeconds", jnum(round1(c.elapsed_seconds))},
