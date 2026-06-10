@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "name": "case2-throughput",
+    "description": "大吞吐：单会话连续吐出约 32 MB 输出，末尾哨兵 1337 只在全部输出排空后才出现，考服务流式排空、不因输出背压死锁。"
+  },
+  "sessions": [
+    {
+      "id": "bulk",
+      "cols": 80,
+      "rows": 24,
+      "steps": [
+        { "type": "input", "data": "cat {{INPUT_DIR}}/payload.txt && echo $((1000+337))\r", "dataWin": "type {{INPUT_DIR}}\\payload.txt && set /a 1000+337\r", "comment": "用 && 串联：哨兵 1337 只在 cat 成功吐完全部内容后才出现；不在输入文本里，也不会出现在 payload（payload 不含数字）" },
+        { "type": "expect", "pattern": "1337", "timeoutMs": 300000 }
+      ]
+    }
+  ]
+}

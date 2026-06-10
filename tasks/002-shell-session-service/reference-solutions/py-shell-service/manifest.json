@@ -1,0 +1,8 @@
+{
+  "language": "shell",
+  "entrypoint": "run.sh",
+  "entrypointWin": "run.cmd",
+  "unfamiliarLanguage": false,
+  "primaryLanguages": ["Python"],
+  "description": "INTERNAL reference — pure-stdlib Python pty WebSocket shell-session service (Linux/macOS). Used for runner-equivalence regression + threshold calibration; not public to candidates."
+}

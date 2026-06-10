@@ -1,0 +1,38 @@
+{
+  "metadata": {
+    "name": "case1-correctness",
+    "description": "轻量 I/O：验证输入回送到一个真实交互式 shell、窗口尺寸调整生效、会话生命周期收尾。"
+  },
+  "sessions": [
+    {
+      "id": "arith",
+      "cols": 80,
+      "rows": 24,
+      "steps": [
+        { "type": "input", "data": "echo $((21+21))\r", "dataWin": "set /a 21+21\r", "comment": "结果 42 由 shell 计算，不在输入文本里出现" },
+        { "type": "expect", "pattern": "42", "timeoutMs": 8000 }
+      ]
+    },
+    {
+      "id": "resize",
+      "cols": 80,
+      "rows": 24,
+      "steps": [
+        { "type": "resize", "cols": 137, "rows": 42 },
+        { "type": "input", "data": "stty size\r", "dataWin": "mode con\r", "comment": "shell 须感知新窗口宽度 137" },
+        { "type": "expect", "pattern": "137", "timeoutMs": 8000 }
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "cols": 80,
+      "rows": 24,
+      "steps": [
+        { "type": "input", "data": "echo $((6*7))\r", "dataWin": "set /a 6*7\r" },
+        { "type": "expect", "pattern": "42", "timeoutMs": 8000 },
+        { "type": "input", "data": "exit\r", "dataWin": "exit\r" },
+        { "type": "expectExit", "timeoutMs": 8000 }
+      ]
+    }
+  ]
+}

@@ -238,7 +238,7 @@ function count_by_json_path(file, path, endpoint_type):
 
 - `startedAt` / `finishedAt` / `totalElapsedSeconds` / `setupElapsedSeconds`
 - `cases[].elapsedSeconds` / `cases[].subprocess.elapsedSeconds`
-- `cases[].caseDir` / `inputDxf` / `inputDrawing`
+- `cases[].caseDir` / `inputFiles[]`
 - `cases[].subprocess.cmd` / `cwd` / `stdoutTail` / `stderrTail`
 - `cases[].outputLayout.outputDir` / `timestampSubdir`
 - `runner.language` / `runner.implementation`

@@ -68,6 +68,31 @@ func (e *ValidatorEngine) BuildInputArgs(caseDir string) []string {
 	return out
 }
 
+// InputFileNames returns the declared input fixture file names
+// (per validator.json inputs.files), in declared order.
+func (e *ValidatorEngine) InputFileNames() []string {
+	inputs, _ := e.config["inputs"].(map[string]any)
+	files, _ := inputs["files"].([]any)
+	var out []string
+	for _, f := range files {
+		m, _ := f.(map[string]any)
+		name, _ := m["name"].(string)
+		out = append(out, name)
+	}
+	return out
+}
+
+// InputFilePaths returns the absolute input fixture paths under caseDir,
+// one per declared inputs.files entry, in declared order.
+func (e *ValidatorEngine) InputFilePaths(caseDir string) []string {
+	names := e.InputFileNames()
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, filepath.Join(caseDir, n))
+	}
+	return out
+}
+
 func (e *ValidatorEngine) OutputDirFlag() string {
 	inputs, _ := e.config["inputs"].(map[string]any)
 	if v, ok := inputs["outputDirFlag"].(string); ok {

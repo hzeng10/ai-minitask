@@ -1,0 +1,8 @@
+{
+  "language": "shell",
+  "entrypoint": "run.sh",
+  "entrypointWin": "run.cmd",
+  "unfamiliarLanguage": false,
+  "primaryLanguages": ["Python"],
+  "description": "Sample skeleton — runs a placeholder service and FAILS on purpose. Replace server-stub with your real service and edit the 'START YOUR SERVICE' line in run.sh/run.cmd. Flip unfamiliarLanguage to true if you implement the service in a language you don't normally write (passing earns +20)."
+}
