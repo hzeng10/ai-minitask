@@ -1,0 +1,58 @@
+{
+  "metadata": {
+    "name": "case1-correctness",
+    "description": "轻量会话集：Provider 发现、流式增量重组、openclaw 透传一致、slash 命令发现、多轮上下文标志透传、权限卡片转译、上游错误转译。"
+  },
+  "conversations": [
+    {
+      "id": "discovery",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "providers", "expect": ["claudecode", "openclaw"] }
+      ]
+    },
+    {
+      "id": "stream-echo",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "chat", "provider": "claudecode", "message": "@echo:hello-streamed-world", "expect": "hello-streamed-world", "comment": "上游把文本拆成多个 text_delta；考生须按序拼回完整回复并以 [DONE] 收尾" }
+      ]
+    },
+    {
+      "id": "echo-openclaw",
+      "provider": "openclaw",
+      "steps": [
+        { "type": "chat", "provider": "openclaw", "message": "@echo:via-openclaw", "expect": "via-openclaw", "comment": "openclaw 上游已是 OpenAI SSE，考生透传后客户端解析方式与 claudecode 完全一致" }
+      ]
+    },
+    {
+      "id": "slash",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "chat", "provider": "claudecode", "message": "@slash", "expectSlash": "/code-review", "comment": "考生须在任何 token 之前转发上游 system.init 的 slash_commands" }
+      ]
+    },
+    {
+      "id": "multiturn",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "chat", "provider": "claudecode", "message": "@turn", "comment": "首轮：continue 缺省 -> first-turn" },
+        { "type": "chat", "provider": "claudecode", "message": "@turn", "continue": true, "expect": "continued-turn", "comment": "次轮：考生须把 continue 标志透传给上游（对应真实 claude -p -c）" }
+      ]
+    },
+    {
+      "id": "permission",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "chat", "provider": "claudecode", "message": "@permission", "expectPermission": "Bash(ls /)", "comment": "上游拒绝工具 -> 考生转译为 permission 帧" }
+      ]
+    },
+    {
+      "id": "error",
+      "provider": "claudecode",
+      "steps": [
+        { "type": "chat", "provider": "claudecode", "message": "@error", "expectError": true, "comment": "上游 result.is_error=true -> 考生转译为 error 帧" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "003 · AI Agent 聊天代理服务。考生实现常驻 HTTP 服务，把不同上游 Agent（claudecode 的 stream-json NDJSON / openclaw 的 OpenAI SSE）统一流式转译为 SSE 帧；题目自带评分客户端(driver)回放 conversations.json、把每个会话录成一份 .transcript、汇总 output.json。本 validator 校验 .transcript 产物 + output.json 计数器。",
+  "inputs": {
+    "files": [
+      { "name": "conversations.json", "flag": "--conversations" }
+    ],
+    "outputDirFlag": "--output-dir"
+  },
+  "outputFiles": {
+    "extension": ".transcript",
+    "magicHex": "7B2276657273696F6E223A2031",
+    "magicOffset": 0,
+    "dimensionParser": "fixed",
+    "errorOnFormat": "PNG_FILE_UNREADABLE"
+  },
+  "outputCount": {
+    "fromExpected": "expectedConversationCount",
+    "fallbackFromInputFile": {
+      "file": "conversations.json",
+      "countPath": ["conversations", "*"],
+      "endpointType": "object"
+    },
+    "errorOnMismatch": "PNG_COUNT_MISMATCH"
+  },
+  "outputManifest": {
+    "filename": "output.json",
+    "errorOnMissing": "OUTPUT_JSON_MISSING",
+    "errorOnParseError": "OUTPUT_JSON_PARSE_ERROR",
+    "errorOnSchemaViolation": "OUTPUT_JSON_SCHEMA_VIOLATION",
+    "errorOnCounters": "MANIFEST_COUNTERS_MISMATCH",
+    "requiredFields": [
+      { "path": "metadata", "type": "object" },
+      { "path": "metadata.totalConversations", "type": "integer" },
+      { "path": "metadata.succeeded", "type": "integer" },
+      { "path": "metadata.failed", "type": "integer" },
+      { "path": "metadata.elapsedSeconds", "type": "number|null", "optional": true },
+      { "path": "conversations", "type": "array" },
+      { "path": "conversations[].id", "type": "string" },
+      { "path": "conversations[].provider", "type": "string" },
+      { "path": "conversations[].transcriptPath", "type": "string|null" },
+      { "path": "conversations[].ok", "type": "boolean" }
+    ],
+    "countersMatch": [
+      { "path": "metadata.succeeded", "equals": "{expectedCount}" },
+      { "path": "metadata.failed", "equals": 0 }
+    ]
+  }
+}

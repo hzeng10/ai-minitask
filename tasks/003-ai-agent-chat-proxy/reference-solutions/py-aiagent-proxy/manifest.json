@@ -1,0 +1,8 @@
+{
+  "language": "shell",
+  "entrypoint": "run.sh",
+  "entrypointWin": "run.cmd",
+  "unfamiliarLanguage": false,
+  "primaryLanguages": ["Python"],
+  "description": "INTERNAL reference solution for task 003 (NOT shown to candidates). A standard-library AI-Agent chat-proxy that translates the provided mock upstream agents' event streams into the unified SSE contract. Used for runner-equivalence regression and threshold calibration."
+}

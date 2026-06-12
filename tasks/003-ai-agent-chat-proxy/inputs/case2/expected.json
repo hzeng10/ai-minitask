@@ -1,0 +1,14 @@
+{
+  "caseName": "case2",
+  "payloadSizeMB": 32,
+  "expectedConversationCount": null,
+  "hardTimeoutSec": 600,
+  "gradeThresholds": {
+    "S": 15,
+    "A": 30,
+    "B": 60,
+    "C": 120,
+    "D": 200
+  },
+  "notes": "单会话：上游 mock-claudecode 按 @big:32 流式发约 32 MB digit-free 文本 delta，哨兵 SENTINEL-1337 仅在全部输出排空后出现。考流式吞吐 / 输出背压不死锁。expectedConversationCount=null → runner 自动推导（=1）。阈值为占位值，正式发布前需用参考服务在目标机实测标定。"
+}

@@ -1,0 +1,8 @@
+{
+  "language": "shell",
+  "entrypoint": "run.sh",
+  "entrypointWin": "run.cmd",
+  "unfamiliarLanguage": false,
+  "primaryLanguages": ["Python"],
+  "description": "Sample skeleton — runs a placeholder service and FAILS on purpose. Replace server-stub with your real chat-proxy service and edit the 'START YOUR SERVICE' line in run.sh/run.cmd. Your service must implement problem.md §4 (GET /health, GET /api/aiAgent/providers, POST /api/aiAgent/:provider/chat streaming SSE) and spawn the provided mock upstream agents found under $MOCK_AGENT_DIR. Flip unfamiliarLanguage to true if you implement it in a language you don't normally write (passing earns +20)."
+}

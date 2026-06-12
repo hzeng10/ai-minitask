@@ -1,0 +1,13 @@
+{
+  "caseName": "case1",
+  "expectedConversationCount": null,
+  "hardTimeoutSec": 120,
+  "gradeThresholds": {
+    "S": 20,
+    "A": 40,
+    "B": 70,
+    "C": 100,
+    "D": 115
+  },
+  "notes": "7 个轻量会话（发现 / 流式重组 / openclaw 透传 / slash 发现 / 多轮 / 权限 / 错误）。expectedConversationCount=null 表示 runner 从 conversations.json 自动推导（= conversations 数组长度 = 7）。本 case 主要考功能正确性，耗时应轻松进 S；阈值宽松。阈值为占位值，正式发布前需用参考服务在目标机实测标定。"
+}

@@ -32,6 +32,8 @@
 | ID | 标题 | 入口 | 来源 |
 |---|---|---|---|
 | 001 | DXF 区域导出 | [`tasks/001-dxf-region-export/`](tasks/001-dxf-region-export/README.md) | dxf2png |
+| 002 | 交互式 Shell 会话服务 | [`tasks/002-shell-session-service/`](tasks/002-shell-session-service/README.md) | 网页远程终端 |
+| 003 | AI Agent 聊天代理服务 | [`tasks/003-ai-agent-chat-proxy/`](tasks/003-ai-agent-chat-proxy/README.md) | OmniCADVision F16 |
 
 > 每道题是一个**自包含目录**——题面、验证规则、测试输入、考生骨架、参考解都在 `tasks/<task-id>/` 下。本 README 是**平台**入口；选好题后请进入题目目录查看题目专用 README。
 >
